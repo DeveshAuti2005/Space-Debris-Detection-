@@ -12,6 +12,8 @@ python -m streamlit run app.py
 ```
 
 The app needs `best.pt`, `best3.pt`, and `random_forest_model.pkl` in the repository root. `packages.txt` installs the Linux libraries OpenCV needs on Streamlit Community Cloud.
+The webcam tab uses browser-based WebRTC: open the HTTPS app URL and allow camera access when prompted.
+If WebRTC cannot connect through your network, create a Cloudflare TURN key and add `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_KEY_API_TOKEN` in the app's Streamlit **Secrets** settings. Never commit these credentials.
 
 ## Training source
 

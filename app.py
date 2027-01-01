@@ -9,8 +9,9 @@ from PIL import Image
 import tempfile
 import base64
 import threading
-from queue import Queue
-from streamlit_webrtc import webrtc_streamer, WebRtcMode, RTCConfiguration
+import av
+import requests
+from streamlit_webrtc import webrtc_streamer, WebRtcMode
 
 # Load YOLO models
 def load_css(file_name:str)->str:
@@ -18,21 +19,10 @@ def load_css(file_name:str)->str:
         st.markdown(f'<style>{f.read()}</style>', unsafe_allow_html=True)
 yolo_model_video = YOLO('best.pt')  # Model for video processing
 yolo_model_image = YOLO('best3.pt')  # Model for image processing
+webcam_inference_lock = threading.Lock()
 
 # Load Random Forest Classifier
 rf_classifier = joblib.load('random_forest_model.pkl')
-
-# Initialize session state for webcam
-if 'webcam_active' not in st.session_state:
-    st.session_state.webcam_active = False
-if 'detection_queue' not in st.session_state:
-    st.session_state.detection_queue = Queue()
-if 'frame_count' not in st.session_state:
-    st.session_state.frame_count = 0
-if 'total_detections' not in st.session_state:
-    st.session_state.total_detections = 0
-if 'detection_history' not in st.session_state:
-    st.session_state.detection_history = []
 
 # Apply custom CSS for better UI
 st.markdown(
@@ -1026,6 +1016,46 @@ def process_video(video_path):
         'detection_details': detection_details
     }
 
+def webcam_frame_callback(frame):
+    image = frame.to_ndarray(format="bgr24")
+
+    with webcam_inference_lock:
+        result = yolo_model_video(image, conf=0.3, verbose=False)[0]
+
+    for box in result.boxes:
+        class_id = int(box.cls[0])
+        if class_id not in (0, 1):
+            continue
+
+        x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
+        confidence = float(box.conf[0])
+        color = (0, 255, 0) if confidence > 0.5 else (0, 255, 255)
+        cv2.rectangle(image, (x1, y1), (x2, y2), color, 2)
+        cv2.putText(
+            image,
+            f"Debris {confidence:.2f}",
+            (x1, y1 - 10),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.5,
+            color,
+            2,
+        )
+
+    return av.VideoFrame.from_ndarray(image, format="bgr24")
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def get_cloudflare_ice_servers(key_id, api_token):
+    response = requests.post(
+        f"https://rtc.live.cloudflare.com/v1/turn/keys/{key_id}/credentials/generate-ice-servers",
+        headers={"Authorization": f"Bearer {api_token}"},
+        json={"ttl": 7200},
+        timeout=10,
+    )
+    response.raise_for_status()
+    return response.json()["iceServers"]
+
+
 with tab2:
     st.markdown(
         """
@@ -1041,142 +1071,39 @@ with tab2:
         unsafe_allow_html=True
     )
 
-    # Create columns for webcam and detection info
+    # The browser captures the camera; the server only processes received frames.
     webcam_col, info_col = st.columns([2, 1])
 
     with webcam_col:
-        # Add start/stop camera controls
-        if 'webcam_active' not in st.session_state:
-            st.session_state.webcam_active = False
-            st.session_state.cap = None
+        turn_key_id = st.secrets.get("CLOUDFLARE_TURN_KEY_ID")
+        turn_api_token = st.secrets.get("CLOUDFLARE_TURN_KEY_API_TOKEN")
+        rtc_configuration = {
+            "iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]
+        }
 
-        col1, col2 = st.columns(2)
-        with col1:
-            if st.button('Start Camera', disabled=st.session_state.webcam_active):
-                st.session_state.cap = cv2.VideoCapture(0)
-                if st.session_state.cap.isOpened():
-                    st.session_state.webcam_active = True
-                else:
-                    st.error("Could not open webcam")
-                    st.session_state.cap = None
-        
-        with col2:
-            if st.button('Stop Camera', disabled=not st.session_state.webcam_active):
-                if st.session_state.cap is not None:
-                    st.session_state.cap.release()
-                st.session_state.webcam_active = False
-                st.session_state.cap = None
-                st.rerun()
+        if turn_key_id and turn_api_token:
+            rtc_configuration = {
+                "iceServers": get_cloudflare_ice_servers(turn_key_id, turn_api_token)
+            }
+        elif turn_key_id or turn_api_token:
+            st.error("Configure both Cloudflare TURN secrets to enable TURN relaying.")
 
-        # Create a placeholder for the webcam feed
-        webcam_placeholder = st.empty()
+        webrtc_streamer(
+            key="debris-webcam",
+            mode=WebRtcMode.SENDRECV,
+            rtc_configuration=rtc_configuration,
+            media_stream_constraints={"video": True, "audio": False},
+            video_frame_callback=webcam_frame_callback,
+            async_processing=True,
+        )
 
     with info_col:
-        # Real-time detection info
         st.markdown("### 🔍 Real-time Detection Info")
-        detection_placeholder = st.empty()
-        stats_placeholder = st.empty()
-
-    if st.session_state.webcam_active and st.session_state.cap is not None:
-        try:
-            while st.session_state.webcam_active:
-                ret, frame = st.session_state.cap.read()
-                if not ret:
-                    st.error("Failed to capture frame from webcam")
-                    break
-
-                # Process frame with YOLO models
-                results_video = yolo_model_video(frame, conf=0.3)
-                results_image = yolo_model_image(frame, conf=0.3)
-                
-                # Combine and process detections
-                detections = []
-                for result in results_video:
-                    boxes = result.boxes
-                    for box in boxes:
-                        x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
-                        conf = float(box.conf[0])
-                        cls = int(box.cls[0])
-                        
-                        if cls in [0, 1]:  # Check for debris classes
-                            detections.append({
-                                'confidence': conf,
-                                'position': (int(x1), int(y1), int(x2), int(y2))
-                            })
-                
-                # Draw detections on frame
-                for det in detections:
-                    x1, y1, x2, y2 = det['position']
-                    conf = det['confidence']
-                    
-                    # Color coding based on confidence
-                    if conf > 0.5:
-                        color = (0, 255, 0)  # Green
-                    elif conf > 0.3:
-                        color = (0, 255, 255)  # Yellow
-                    else:
-                        color = (0, 165, 255)  # Orange
-                    
-                    # Draw rectangle and label
-                    cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
-                    label = f"Debris {conf:.2f}"
-                    cv2.putText(frame, label, (x1, y1-10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
-                
-                # Convert BGR to RGB for display
-                frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                
-                # Display the frame using the new parameter
-                webcam_placeholder.image(frame_rgb, channels="RGB", use_container_width=True)
-                
-                # Update detection info
-                if detections:
-                    detection_text = ""
-                    for i, det in enumerate(detections, 1):
-                        conf = det['confidence']
-                        size = calculate_debris_size(
-                            det['position'][2] - det['position'][0],
-                            det['position'][3] - det['position'][1]
-                        )
-                        risk_level = determine_risk_level(size, conf)
-                        detection_text += f"""
-                        <div style='background: rgba(30, 19, 50, 0.7); padding: 1rem; border-radius: 0.5rem; margin: 0.5rem 0; border-left: 4px solid {color};'>
-                            <p style='margin: 0.2rem 0;'>🎯 Debris #{i}</p>
-                            <p style='margin: 0.2rem 0;'>📏 Size: {size}</p>
-                            <p style='margin: 0.2rem 0;'>🎚️ Confidence: {conf:.2f}</p>
-                            <p style='margin: 0.2rem 0;'>⚠️ Risk: {risk_level}</p>
-                        </div>
-                        """
-                    detection_placeholder.markdown(detection_text, unsafe_allow_html=True)
-                else:
-                    detection_placeholder.empty()
-                
-                # Update statistics
-                if 'frame_count' not in st.session_state:
-                    st.session_state.frame_count = 0
-                if 'total_detections' not in st.session_state:
-                    st.session_state.total_detections = 0
-                    
-                st.session_state.frame_count += 1
-                st.session_state.total_detections += len(detections)
-                stats_text = f"""
-                <div style='background: rgba(30, 19, 50, 0.7); padding: 1rem; border-radius: 0.5rem; margin: 1rem 0;'>
-                    <p style='margin: 0.2rem 0;'>📊 Statistics</p>
-                    <p style='margin: 0.2rem 0;'>🎥 Frames Processed: {st.session_state.frame_count}</p>
-                    <p style='margin: 0.2rem 0;'>🔍 Total Detections: {st.session_state.total_detections}</p>
-                    <p style='margin: 0.2rem 0;'>📈 Avg. Detections/Frame: {st.session_state.total_detections/st.session_state.frame_count:.2f}</p>
-                </div>
-                """
-                stats_placeholder.markdown(stats_text, unsafe_allow_html=True)
-                
-        except Exception as e:
-            st.error(f"Error processing webcam feed: {str(e)}")
-            st.info("Please try refreshing the page or check your webcam connection.")
-        
-        finally:
-            if st.session_state.cap is not None:
-                st.session_state.cap.release()
-            st.session_state.webcam_active = False
-            st.session_state.cap = None
+        st.info("Click **START** and allow your browser to access the camera. Detections are drawn on the live video.")
+        st.caption(
+            "Camera capture runs in your browser. If the connection cannot be established, "
+            "configure Cloudflare TURN credentials in Streamlit secrets."
+        )
 
 if uploaded_file is not None:
     # Create a temporary file to store the uploaded file
