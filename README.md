@@ -11,7 +11,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-The app needs `best.pt`, `best3.pt`, and `random_forest_model.pkl` in the repository root.
+The app needs `best.pt`, `best3.pt`, and `random_forest_model.pkl` in the repository root. `packages.txt` installs the Linux libraries OpenCV needs on Streamlit Community Cloud.
 
 ## Training source
 
@@ -21,7 +21,7 @@ The notebook has later cells that refer to `runs/detect/train2`, while its succe
 
 ## Publish from your own accounts
 
-1. Create a GitHub repository under your own GitHub account. Upload `app.py`, `requirements.txt`, `best.pt`, `best3.pt`, `random_forest_model.pkl`, `training/yolov8_training.ipynb`, plus this README and `.gitignore`. Do not upload generated output folders or sample videos. (The `.gitignore` applies when using Git; if uploading through the GitHub website, select only the needed files.)
+1. Create a GitHub repository under your own GitHub account. Upload `app.py`, `requirements.txt`, `packages.txt`, `best.pt`, `best3.pt`, `random_forest_model.pkl`, `training/yolov8_training.ipynb`, plus this README and `.gitignore`. Do not upload generated output folders or sample videos. (The `.gitignore` applies when using Git; if uploading through the GitHub website, select only the needed files.)
 2. Sign in to [Streamlit Community Cloud](https://share.streamlit.io/) with your GitHub account and choose **Create app**.
 3. Select your repository, the `main` branch, and `app.py` as the entrypoint.
 4. In **Advanced settings**, choose Python 3.11, then deploy. Streamlit will provide your shareable `*.streamlit.app` URL.
