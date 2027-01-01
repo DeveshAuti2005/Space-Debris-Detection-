@@ -1,29 +1,135 @@
-# Space Debris Detection
+# 🛰️ Space Debris Detection and Analysis
 
-A Streamlit app for detecting and analyzing space debris in uploaded images and videos.
+An AI-powered application for detecting and analyzing space debris in images and videos using deep learning and machine learning. The application provides an interactive interface built with Streamlit for identifying potential space objects and analyzing detection results.
 
-## Run locally
+## 🚀 Live Application
 
-Use Python 3.11, install the dependencies, then start Streamlit:
+**[Space Debris Detection – Try the Live Application](https://spacedebrispro.streamlit.app/)**
 
-```powershell
+## ✨ Features
+
+- **Image Detection:** Upload images to detect and identify space debris.
+- **Video Detection:** Analyze uploaded videos for detecting space objects.
+- **Real-Time Webcam Detection:** Use browser-based webcam streaming through WebRTC.
+- **YOLO-Based Object Detection:** Uses trained YOLO models for identifying space objects.
+- **Machine Learning Integration:** Incorporates a Random Forest model for additional analysis.
+- **Interactive Dashboard:** Streamlit-based interface for uploading media and viewing detection results.
+
+## 🛠️ Technologies Used
+
+- **Programming Language:** Python
+- **Deep Learning:** YOLOv8
+- **Machine Learning:** Random Forest
+- **Web Framework:** Streamlit
+- **Computer Vision:** OpenCV
+- **Webcam Streaming:** WebRTC
+- **Model Training:** Google Colab
+- **Model Formats:** PyTorch (`.pt`), Pickle (`.pkl`)
+
+## 📂 Project Structure
+
+```text
+Space-Debris-Detection/
+│
+├── app.py
+├── requirements.txt
+├── packages.txt
+├── best.pt
+├── best3.pt
+├── random_forest_model.pkl
+│
+├── training/
+│   └── yolov8_training.ipynb
+│
+├── .gitignore
+└── README.md
+```
+
+## 🧠 Model Training
+
+The YOLOv8s object detection model was trained using Google Colab.
+
+**Training Configuration:**
+
+| Parameter | Value |
+|---|---|
+| Model | YOLOv8s |
+| Epochs | 50 |
+| Image Size | 640 × 640 |
+| Batch Size | 10 |
+| Framework | Ultralytics YOLOv8 |
+| Training Platform | Google Colab |
+
+The training notebook is available in the `training/` directory.
+
+**Dataset:** The training dataset is referenced through the `data.yaml` configuration file and is not included in this repository.
+
+## 💻 Run Locally
+
+### Prerequisites
+
+- Python 3.11
+- pip package manager
+- Git
+
+### Installation
+
+**1. Clone the repository**
+
+```bash
+git clone <your-repository-url>
+cd Space-Debris-Detection
+```
+
+**2. Install dependencies**
+
+```bash
 python -m pip install -r requirements.txt
+```
+
+**3. Run the Streamlit application**
+
+```bash
 python -m streamlit run app.py
 ```
 
-The app needs `best.pt`, `best3.pt`, and `random_forest_model.pkl` in the repository root. `packages.txt` installs the Linux libraries OpenCV needs on Streamlit Community Cloud.
-The webcam tab uses browser-based WebRTC: open the HTTPS app URL and allow camera access when prompted.
-If WebRTC cannot connect through your network, create a Cloudflare TURN key and add `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_KEY_API_TOKEN` in the app's Streamlit **Secrets** settings. Never commit these credentials.
+**4. Open the application**
 
-## Training source
+Visit:
 
-The Colab notebook is in `training/yolov8_training.ipynb`. It trains YOLOv8s for 50 epochs at 640 image size with batch size 10, using `/content/drive/MyDrive/data/data.yaml`; the dataset itself is not included.
+```text
+http://localhost:8501
+```
 
-The notebook has later cells that refer to `runs/detect/train2`, while its successful training output uses `runs/detect/train`. Update those paths before rerunning those cells. Its Random Forest section uses four example rows and does not save `random_forest_model.pkl`, so it does not recreate the app's pickle file.
+## 📦 Required Model Files
 
-## Publish from your own accounts
+Ensure the following trained model files are present in the project root directory:
 
-1. Create a GitHub repository under your own GitHub account. Upload `app.py`, `requirements.txt`, `packages.txt`, `best.pt`, `best3.pt`, `random_forest_model.pkl`, `training/yolov8_training.ipynb`, plus this README and `.gitignore`. Do not upload generated output folders or sample videos. (The `.gitignore` applies when using Git; if uploading through the GitHub website, select only the needed files.)
-2. Sign in to [Streamlit Community Cloud](https://share.streamlit.io/) with your GitHub account and choose **Create app**.
-3. Select your repository, the `main` branch, and `app.py` as the entrypoint.
-4. In **Advanced settings**, choose Python 3.11, then deploy. Streamlit will provide your shareable `*.streamlit.app` URL.
+- `best.pt` – Trained YOLO object detection model.
+- `best3.pt` – Additional trained YOLO model.
+- `random_forest_model.pkl` – Serialized Random Forest model.
+
+## 📷 Webcam Detection
+
+The webcam detection feature uses browser-based WebRTC technology.
+
+To use this feature:
+
+1. Open the deployed application using its HTTPS URL.
+2. Navigate to the webcam detection section.
+3. Allow camera permissions when prompted.
+4. Start the webcam stream to perform detection.
+
+If WebRTC connectivity issues occur due to network restrictions, Cloudflare TURN credentials can be configured through Streamlit Secrets.
+
+**Note:** Never commit API tokens or private credentials to the GitHub repository.
+
+## 🎯 Project Objective
+
+The primary objective of this project is to develop an AI-powered system that can assist in detecting and analyzing space debris using computer vision and machine learning techniques.
+
+By combining deep learning-based object detection with machine learning models, the application provides an interactive platform for exploring automated space object detection and analysis.
+
+---
+
+**Developed using Python, YOLOv8, Random Forest, OpenCV and Streamlit.**
